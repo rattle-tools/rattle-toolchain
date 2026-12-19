@@ -2,7 +2,7 @@
 
 Format follows Keep a Changelog; versions follow the toolchain archive version.
 
-## 0.2.0 - unreleased
+## 0.2.0 - 2026-12-19
 Packaging release: same upstream commit (`3237c1496`), same compiler binary (SHA-256 `f33002fb...47e0`, reused, not rebuilt), same Bazel (9.3.1).
 - Three image variants from one multi-stage Dockerfile: **slim** (compiler and prebuilt standard library, unproved only, no Bazel, non-root, about 68 MB compressed),
   **full** (proofs on by default, standard-library proofs baked into a content-addressed cache so proved builds run in seconds and offline, non-root), **dev** (Bazel, upstream source tree, root, persistent-cache ready).
