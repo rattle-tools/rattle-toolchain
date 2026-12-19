@@ -87,7 +87,7 @@ jobs:
             echo "bazel=$BAZEL_VERSION"
             echo "bazel_sha=$BAZEL_SHA256"
           } >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
