@@ -1,0 +1,3 @@
+# Settings for the rattle module come from the toolchain's bazelrc
+# (see docs/installation.md); this makes them optional for local use.
+try-import %workspace%/user.bazelrc

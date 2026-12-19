@@ -1,0 +1,6 @@
+name: Feature request
+description: Suggest an improvement to the distribution
+body:
+  - type: textarea
+    attributes: { label: Proposal and motivation }
+    validations: { required: true }

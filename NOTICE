@@ -1,0 +1,17 @@
+rattle-toolchain
+Copyright 2026 rattle-tools contributors
+
+This is an unofficial, community-maintained distribution. It is not
+affiliated with, endorsed by, or supported by Anthropic PBC.
+
+The scripts, workflows and documentation in this repository are licensed
+under the Apache License 2.0 (see LICENSE).
+
+The distributed compiler and toolchain archives are built from
+https://github.com/anthropics/rattle (Copyright 2026 Anthropic PBC,
+Apache License 2.0). Every archive and image includes the upstream LICENSE
+and NOTICE files, and the third-party notices that those files name
+(rattle/NOTICE, rattle/third_party/, antt/third_party/, x86-model/*/NOTICE).
+Those notices apply to the corresponding components and are not modified.
+
+The pinned upstream revision is recorded in upstream.lock.

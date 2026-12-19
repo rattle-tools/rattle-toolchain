@@ -1,0 +1,5 @@
+Dockerfile.0.1.0 is the definition of the already-published 0.1.0 image
+(ghcr.io/rattle-tools/rattle:0.1.0 == docker.io/istra23/rattle:0.1.0,
+index digest sha256:ff09f5093b914aea80bc271a891cda615477ca611154a0b06011c178809f7a19).
+It copies the whole upstream tree and the compiler from the local bootstrap directories.
+It is kept for provenance only. Do not rebuild it under the 0.1.0 tag.

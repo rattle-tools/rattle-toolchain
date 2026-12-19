@@ -1,0 +1,4 @@
+ignored:
+  - DL3008   # apt packages come from the pinned ubuntu:24.04 release
+  - DL3010   # archive is checksum-verified before extraction
+  - DL3003   # cd is inside a checksum subshell, not a layer-wide workdir change

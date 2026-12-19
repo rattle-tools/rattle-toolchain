@@ -1,0 +1,6 @@
+# Example consumer pipeline (used by tests/ci/gitlab-local.sh).
+stages: [build, test, deploy]
+include:
+  - local: integrations/gitlab/rattle.gitlab-ci.yml
+variables:
+  RATTLE_TARGETS: "//..."

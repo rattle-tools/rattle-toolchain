@@ -1,0 +1,14 @@
+# Example consumer workflow. Requires the toolchain release to be published.
+name: rattle
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rattle-tools/setup-rattle@v1
+        with:
+          version: '0.1.0'
+      - run: bazel build //...      # fails unless every proof obligation is discharged

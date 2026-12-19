@@ -1,0 +1,5 @@
+module(name = "example")
+
+# The toolchain location is supplied by `--override_module=rattle=<toolchain>/rattle`,
+# which `rattle-toolchain` installs into a bazelrc (see docs/installation.md).
+bazel_dep(name = "rattle")

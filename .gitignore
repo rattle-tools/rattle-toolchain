@@ -1,0 +1,11 @@
+# Local build inputs and outputs; never committed.
+/artifacts/
+/upstream/
+/dist/
+/build/
+*.tar.gz
+*.zip
+.env
+*.pem
+bazel-*
+user.bazelrc

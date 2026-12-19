@@ -1,0 +1,71 @@
+# Reusable GitLab CI template for Rattle projects, using the public Docker image.
+# Include from your .gitlab-ci.yml:
+#
+#   include:
+#     - remote: 'https://raw.githubusercontent.com/rattle-tools/rattle-toolchain/v0.1.0/integrations/gitlab/rattle.gitlab-ci.yml'
+#
+# Then override variables if needed. Status: validated locally (see docs/ci-cd.md);
+# NOT yet executed by a real GitLab runner.
+#
+# Image layouts: the 0.1.0 image keeps the toolchain at /opt/rattle/rattle with no system bazelrc;
+# later (archive-based) images ship /etc/bazel.bazelrc. The before_script handles both, so that
+# `bazel_dep(name = "rattle")` in your MODULE.bazel resolves without a local_path_override.
+
+variables:
+  RATTLE_IMAGE: docker.io/istra23/rattle:0.1.0
+  RATTLE_TARGETS: "//..."
+  RATTLE_VERIFY_TARGETS: "//..."        # building a target checks all of its proofs
+  BAZEL_USER_FLAGS: "--keep_going --disk_cache=$CI_PROJECT_DIR/.bazel-disk-cache"
+  # The disk cache is keyed per ref. Never share Bazel/AnTT caches with people or jobs you do not
+  # trust (upstream: a check does not defend against forged caches).
+
+.rattle:
+  image: $RATTLE_IMAGE
+  before_script:
+    - |
+      if [ ! -f /etc/bazel.bazelrc ]; then
+        echo "common --override_module=rattle=/opt/rattle/rattle" >> "$HOME/.bazelrc"
+      fi
+    - bazel --version
+  cache:
+    key: rattle-bazel-$CI_COMMIT_REF_SLUG
+    paths: [.bazel-disk-cache/]
+    policy: pull-push
+
+rattle:compile:
+  extends: .rattle
+  stage: build
+  script:
+    - bazel build $BAZEL_USER_FLAGS $RATTLE_TARGETS
+
+# Proof verification: Rattle builds only succeed if every proof obligation is discharged.
+rattle:verify:
+  extends: .rattle
+  stage: test
+  needs: [rattle:compile]
+  script:
+    - bazel build $BAZEL_USER_FLAGS $RATTLE_VERIFY_TARGETS
+
+rattle:test:
+  extends: .rattle
+  stage: test
+  needs: [rattle:compile]
+  script:
+    - bazel test $BAZEL_USER_FLAGS --test_output=errors $RATTLE_TARGETS
+  allow_failure: false
+  rules:
+    - exists: ["**/BUILD.bazel"]
+
+# Optional packaging: collects executables built by the compile job. Enable with RATTLE_PACKAGE=1.
+rattle:package:
+  extends: .rattle
+  stage: deploy
+  needs: [rattle:verify]
+  rules:
+    - if: '$RATTLE_PACKAGE == "1"'
+  script:
+    - bazel build $RATTLE_TARGETS
+    - mkdir -p dist && find bazel-bin -maxdepth 2 -type f -perm -u+x ! -name '*.so' -exec cp {} dist/ \;
+  artifacts:
+    paths: [dist/]
+    expire_in: 1 week

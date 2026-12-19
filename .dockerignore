@@ -1,0 +1,12 @@
+.git
+/dist/*
+!/dist/*.tar.gz
+docs
+examples
+tests
+integrations
+.github
+.devcontainer
+upstream
+artifacts
+**/bazel-*
