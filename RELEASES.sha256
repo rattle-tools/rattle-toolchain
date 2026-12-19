@@ -1,2 +1,3 @@
 # SHA-256 of every published toolchain archive. Appended at release time; entries are never edited.
 94dc2f19f27feeee0e90350d67dbfc0f532b18d9d28e5c50a3641145bb983963  rattle-0.1.0-linux-x86_64.tar.gz
+a6bd5c569f2d0d807fcdf1638fa00a08abf07a3fa051013fc587f759c2a55da7  rattle-0.2.0-linux-x86_64.tar.gz
