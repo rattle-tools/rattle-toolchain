@@ -1,6 +1,7 @@
 {
   "name": "Rattle (unofficial community toolchain)",
-  "image": "ghcr.io/rattle-tools/rattle:0.1.0",
+  "image": "ghcr.io/rattle-tools/rattle:0.2.0-dev",
+  "mounts": ["source=rattle-cache,target=/var/cache/rattle,type=volume"],
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
   "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "20gb" },
   "postCreateCommand": "bash .devcontainer/post-create.sh",

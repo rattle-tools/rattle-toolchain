@@ -5,10 +5,10 @@ toolchain, so you can use Rattle without the 4-6 hour compiler bootstrap. It is 
 and not endorsed by, Anthropic. Upstream describes Rattle as a research preview, not security
 audited, and not for production use or untrusted code. The same caveats apply here.
 
-This repository contains packaging scripts, a Dockerfile, CI, examples and documentation. It does
+This repository contains packaging scripts, a multi-stage Dockerfile, the command-line wrappers, CI, examples and documentation. It does
 not contain compiler binaries or upstream sources; those are fetched or built into release assets.
 
-Pinned upstream: `anthropics/rattle@3237c1496bb7566637d2bacf51c67d8c984d4e56`, Bazel 9.3.1.
+Pinned upstream: `anthropics/rattle@3237c1496bb7566637d2bacf51c67d8c984d4e56`, Bazel 9.3.1. Current release: **0.2.0** (see [CHANGELOG.md](CHANGELOG.md) and [docs/compatibility.md](docs/compatibility.md)).
 
 ## Requirements
 
@@ -17,18 +17,31 @@ Other OSes and CPU architectures are not supported by upstream.
 
 ## Quick start (Docker)
 
+Three image variants (details in [docs/images.md](docs/images.md)):
+
+| | slim | full | dev |
+|---|---|---|---|
+| Compile and run | yes, fast | yes | yes |
+| Proof verification | **no** | **yes, on by default, works offline** | yes (cold cache) |
+| Bazel, source tree | no | Bazel | Bazel and the upstream tree |
+| Runs as | non-root | non-root | root (like 0.1.0) |
+
 ```sh
-docker run --rm -it -v "$PWD":/workspace ghcr.io/rattle-tools/rattle:0.1.0
-# or
-docker run --rm -it -v "$PWD":/workspace istra23/rattle:0.1.0
+printf 'fn main() {\n    println!("Hello from Rattle!");\n}\n' > hello.rs
+
+# compile and run, no proofs (slim says so on every run)
+docker run --rm -v "$PWD":/src ghcr.io/rattle-tools/rattle:slim rattle-run hello.rs
+
+# verify proofs, then run (full: proofs are on; the standard library's proofs are baked in)
+docker run --rm -v "$PWD":/src ghcr.io/rattle-tools/rattle:full rattle-run --proved hello.rs
+
+# a development shell with Bazel and the upstream source (also what `latest` and the bare `0.2.0` tag are)
+docker run --rm -it -v "$PWD":/src -w /src ghcr.io/rattle-tools/rattle:dev
 ```
 
-Both registries serve the same image digest and need no authentication. Inside the 0.1.0 image the
-toolchain is at `/opt/rattle/rattle`; add this once so your project can depend on it:
-
-```sh
-echo "common --override_module=rattle=/opt/rattle/rattle" >> ~/.bazelrc
-```
+The same images are on Docker Hub as `istra23/rattle`. **Compiling is not verifying:** unproved builds check syntax and types only, and the tools
+say so. See [docs/cli.md](docs/cli.md) for `rattle-run`, `rattle-build`, `rattle-check`. Upgrading from 0.1.0: [docs/migration-0.1.0-to-0.2.0.md](docs/migration-0.1.0-to-0.2.0.md)
+(the 0.1.0 image is unchanged and still published).
 
 ## A standalone project
 
