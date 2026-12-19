@@ -156,7 +156,9 @@ LABEL org.opencontainers.image.title="rattle (full)" \
       io.github.rattle-tools.variant="full" \
       io.github.rattle-tools.upstream-commit="${UPSTREAM_COMMIT}"
 # Security fixes newer than the pinned base digest are applied (a deliberate trade against bit-for-bit reproducibility).
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+# A C compiler is needed even though no C is built: Bazel's C toolchain auto-configuration refuses to run without one.
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=bazel /usr/local/bin/bazel /usr/local/bin/bazel
 COPY --from=archive /opt/rattle /opt/rattle
 COPY --from=cli /opt/rattle/lib /opt/rattle/lib
