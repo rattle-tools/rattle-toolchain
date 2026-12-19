@@ -81,7 +81,8 @@ See https://github.com/rattle-tools/setup-rattle. Status: see "Status" below.
 ## GitLab CI
 
 Include `integrations/gitlab/rattle.gitlab-ci.yml`; it provides compile, verify, test and optional
-package jobs using the public Docker image. See [docs/ci-cd.md](docs/ci-cd.md).
+package jobs using the public Docker image. A declarative `integrations/jenkins/Jenkinsfile` is also
+provided. See [docs/ci-cd.md](docs/ci-cd.md).
 
 ## VS Code Dev Container
 
@@ -105,21 +106,37 @@ See [docs/architecture.md](docs/architecture.md).
 
 ## Reproducing the compiler
 
-`scripts/fetch-upstream.sh && scripts/bootstrap.sh` wraps upstream's `bootstrap.sh` (4-6 hours,
-32 GiB RAM). Upstream guarantees its own stage 4 and stage 5 builds are byte-identical; we have
-not verified that an independent host reproduces our exact `rattle` checksum. Packaging an
+`scripts/fetch-upstream.sh && scripts/bootstrap.sh` wraps upstream's `bootstrap.sh` (4 to 6 hours,
+32 GiB RAM recommended upstream; others report 3 hours with less in a container, see the issue below).
+Upstream guarantees its own stage 4 and stage 5 builds are byte-identical, and ours were. Packaging an
 archive from a given compiler is deterministic (`scripts/package-toolchain.sh`).
+
+Our compiler's SHA-256 is `f33002fb...47e0` (full value in `upstream.lock`). Comments in
+[anthropics/rattle#13](https://github.com/anthropics/rattle/issues/13) report several independent
+bootstraps of the same commit producing this same hash. We have not verified those reports ourselves
+and have not re-bootstrapped on another host.
+
+## Related community projects
+
+Others published prebuilt Rattle binaries and tooling for the same upstream commit before this
+repository existed; see the thread above. Examples:
+[Decryptu/rattle-prebuilt](https://github.com/Decryptu/rattle-prebuilt),
+[CS21B043/rattle-bench](https://github.com/CS21B043/rattle-bench) and
+[CS21B043/setup-rattle](https://github.com/CS21B043/setup-rattle) (a different GitHub Action with
+the same name, which also caches proofs),
+[pete-builds/rattle-workshop](https://github.com/pete-builds/rattle-workshop) (container build notes).
+This project is not the first, and it does not replace them. What it adds is the packaging described
+above (complete toolchain archive, images on two registries, CI templates, extension, tests).
 
 ## Status
 
-Tested (this repository's tests, Ubuntu 24.04 container on WSL2, 16 cores):
+The full record, with commands, environments and findings, is in [docs/validation.md](docs/validation.md).
+In short, tested: installation from the release archive without Docker; anonymous pulls from GHCR
+and Docker Hub with positive and negative proof tests; `setup-rattle@v1` from an independent
+repository on GitHub runners; this repository's CI; the Dev Container config with the `devcontainer` CLI; the Jenkinsfile on a local Jenkins controller.
 
-- clean-room install of the archive, hello-world build and run, positive and negative proof tests;
-- the same tests and the GitLab template jobs (locally emulated) against the published 0.1.0 image;
-- GHCR and Docker Hub 0.1.0 digests are identical.
-
-Not yet run on real infrastructure: the GitHub workflows, `setup-rattle` on a GitHub runner,
-a GitLab pipeline, a VS Code Dev Container session.
+Not run on real infrastructure: a GitLab pipeline (template commands were run locally), the VS Code
+Dev Containers UI (the config was run with the `devcontainer` CLI), Jenkins in production, platforms other than Linux x86-64 with AVX2.
 
 ## Security limitations
 
