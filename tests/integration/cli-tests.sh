@@ -50,7 +50,7 @@ run rattle-run --unproved exitcode.rs -- a b
 [ $RC = 3 ] && ok "rattle-run returns the program's own exit status (3)" || bad "exit status ($RC)"
 run rattle-run --unproved multi
 [ $RC = 0 ] && has "multi-file ok" && ok "multi-file project (crate folder)" || bad "multi-file ($RC): $OUT"
-cp "$W/hello.rs" "$W/hello world.rs"; mkdir -p "$W/my dir"
+cp "$W/hello.rs" "$W/hello world.rs"; mkdir -p "$W/my dir"; chmod 777 "$W/my dir"
 run rattle-build --unproved "hello world.rs" -o "my dir/out bin" -q
 [ $RC = 0 ] && [ -x "$W/my dir/out bin" ] && [ "$("$W/my dir/out bin")" = "Hello from Rattle!" ] && ok "paths with spaces (input and output)" || bad "spaces ($RC): $OUT"
 run rattle-run --bogus hello.rs
