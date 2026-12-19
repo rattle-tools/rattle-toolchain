@@ -16,7 +16,7 @@ image, and `ghcr.io/nwnuyhs/rattle:slim` (the independent reference implementati
 | reference slim (nwnuyhs) | 84 MB | 237 MB | 531 ms | 562 ms | 18 ms | 29 MB | n/a (no proofs) | n/a | n/a |
 
 ## Method (as implemented in `bench/run.sh`)
-- **compressed**: bytes of `docker save` (the containerd store keeps layers compressed, so this approximates the pull size). **uncompressed**: `du -xsm /` inside the image.
+- **compressed**: bytes of `docker save` (the containerd store keeps layers compressed, so this approximates the pull size). The published manifests' layer sizes, read after publishing, agree: slim 68.3 MiB, dev 411.3 MiB, full 2368.9 MiB. **uncompressed**: `du -xsm /` inside the image.
 - **container start**: `docker run --rm IMAGE true`, median of 7, from the host.
 - **unproved cold**: a fresh container per run, `rattle-run -q --unproved hello.rs` (reference: its own `rattle-run`), median of 5, including container start. **warm**: mean of 20 consecutive compiles in one container.
 - **peak RSS**: maximum resident set size of one unproved compile (`time -v`).

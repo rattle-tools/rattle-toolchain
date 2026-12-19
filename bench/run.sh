@@ -3,7 +3,7 @@
 # Usage: bench/run.sh LABEL=IMAGE:KIND ...      KIND: cli (0.2.0 wrappers) | clinp (wrappers, proved run not measured) | legacy (0.1.0: Bazel only) | ref (reference rattle-run)
 # Example: bench/run.sh "0.1.0=ghcr.io/rattle-tools/rattle:0.1.0:legacy" "0.2.0 slim=rattle:0.2.0-slim-local:cli"
 # Methodology (also printed in the report):
-#   compressed size  bytes of `docker save` (the containerd image store keeps layers compressed, so this is the pull size)
+#   compressed size  bytes of `docker save | gzip` (what a pull transfers, within a few percent; the registry manifest's layer sizes are the exact figure)
 #   uncompressed     `du -xsm /` inside the image
 #   start            wall time of `docker run --rm IMAGE true`, median of 7, from the host
 #   unproved cold    fresh container per run, `rattle-run hello.rs`, median of 5, from the host (includes container start)
@@ -25,7 +25,7 @@ row() { # label image kind
   local label=$1 image=$2 kind=$3
   if ! pull "$image"; then echo "| $label | image not available |" >&2; echo "| $label | n/a: could not pull \`$image\` |" ; return; fi
   local compressed uncompressed start cold warm rss pc pw pm
-  compressed=$(docker save "$image" | wc -c | awk '{printf "%.0f", $1/1048576}')
+  compressed=$(docker save "$image" | gzip -6 | wc -c | awk '{printf "%.0f", $1/1048576}')
   uncompressed=$(docker run --rm --entrypoint sh "$image" -c 'du -xsm / 2>/dev/null | cut -f1' 2>/dev/null)
   start=$(for _ in 1 2 3 4 5 6 7; do s=$(now); docker run --rm --entrypoint true "$image" >/dev/null 2>&1 || docker run --rm --entrypoint /bin/true "$image" >/dev/null 2>&1; e=$(now); ms "$s" "$e"; done | median)
   # Peak RSS: busybox `time -v` where the image has it (alpine), else the host's GNU time mounted read-only (works on glibc images).

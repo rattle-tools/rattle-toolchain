@@ -62,7 +62,8 @@ jobs:
       - name: Size gate (slim must stay under 100 MB compressed)
         if: matrix.variant == 'slim'
         run: |
-          bytes=$(docker save rattle:ci | wc -c)
+          # gzip explicitly: `docker save` is uncompressed with the classic image store and compressed with the containerd store
+          bytes=$(docker save rattle:ci | gzip -6 | wc -c)
           echo "slim: $((bytes / 1048576)) MB"
           test "$bytes" -lt $((100 * 1024 * 1024))
       - name: Integration tests
