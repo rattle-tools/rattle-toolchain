@@ -1,0 +1,22 @@
+name: Bug report
+description: Something in the community toolchain distribution does not work
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is an unofficial distribution. Problems with the Rattle language or compiler itself belong
+        upstream (https://github.com/anthropics/rattle), though upstream is "not maintained".
+  - type: input
+    attributes: { label: Toolchain / image version, placeholder: "0.1.0" }
+    validations: { required: true }
+  - type: dropdown
+    attributes:
+      label: How installed
+      options: [Docker Hub, GHCR, Release archive, setup-rattle, Dev Container, GitLab CI]
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Steps and output, render: shell }
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: CPU (does it report AVX2) and OS

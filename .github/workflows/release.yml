@@ -1,0 +1,122 @@
+name: release
+# Trigger: push of a tag vX.Y.Z whose archive a maintainer attached to a PRERELEASE of the same
+# name (see docs/development.md). The workflow promotes it to a normal release only after validation. Publishing requires the protected `release` environment, which holds
+# DOCKERHUB_USERNAME and DOCKERHUB_TOKEN. Pull requests can never reach this workflow.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      image_exists: ${{ steps.v.outputs.image_exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          [ "$version" = "$(<VERSION)" ] || { echo "tag $GITHUB_REF_NAME != VERSION $(<VERSION)"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          a="rattle-$version-linux-x86_64.tar.gz"
+          mkdir -p dist
+          for i in 1 2 3 4 5; do   # the asset upload can lag behind the tag push
+            gh release download "$GITHUB_REF_NAME" --dir dist --clobber --pattern "$a" --pattern "$a.sha256" && break
+            sleep 20
+          done
+          (cd dist && sha256sum -c "$a.sha256")
+          want=$(awk -v f="$a" '$2==f{print $1}' RELEASES.sha256)
+          have=$(cut -d' ' -f1 "dist/$a.sha256")
+          [ -n "$want" ] && [ "$want" = "$have" ] || { echo "archive checksum not recorded in RELEASES.sha256"; exit 1; }
+          if scripts/publish.sh exists "ghcr.io/rattle-tools/rattle:$version"; then
+            echo "::warning::image tag $version already exists and will not be overwritten"
+            echo "image_exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "image_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive
+          path: dist/
+
+  test:
+    needs: validate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: archive, path: dist }
+      - run: scripts/build-image.sh rattle:release && scripts/verify.sh rattle:release
+
+  publish-image:
+    needs: [validate, test]
+    if: needs.validate.outputs.image_exists == 'false'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: archive, path: dist }
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - id: meta
+        run: |
+          . upstream.lock
+          echo "sha=$(cut -d' ' -f1 dist/rattle-${{ needs.validate.outputs.version }}-linux-x86_64.tar.gz.sha256)" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "commit=$UPSTREAM_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "bazel=$BAZEL_VERSION" >> "$GITHUB_OUTPUT"
+          echo "bazel_sha=$BAZEL_SHA256" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: |
+            ghcr.io/rattle-tools/rattle:${{ needs.validate.outputs.version }}
+            docker.io/istra23/rattle:${{ needs.validate.outputs.version }}
+            ghcr.io/rattle-tools/rattle:latest
+            docker.io/istra23/rattle:latest
+          build-args: |
+            VERSION=${{ needs.validate.outputs.version }}
+            ARCHIVE_SHA256=${{ steps.meta.outputs.sha }}
+            UPSTREAM_COMMIT=${{ steps.meta.outputs.commit }}
+            BAZEL_VERSION=${{ steps.meta.outputs.bazel }}
+            BAZEL_SHA256=${{ steps.meta.outputs.bazel_sha }}
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ steps.meta.outputs.date }}
+      - name: Registries serve the same digest
+        run: scripts/publish.sh verify "${{ needs.validate.outputs.version }}"
+
+  publish-release:
+    needs: [validate, test, publish-image]
+    if: always() && needs.validate.result == 'success' && needs.test.result == 'success' && (needs.publish-image.result == 'success' || needs.publish-image.result == 'skipped')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Promote the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --notes-file <(awk "/^## ${GITHUB_REF_NAME#v}/{f=1;next} /^## /{f=0} f" CHANGELOG.md)

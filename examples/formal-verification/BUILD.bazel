@@ -1,0 +1,1 @@
+# Root package. Build //verified (must succeed) and //rejected (must fail).

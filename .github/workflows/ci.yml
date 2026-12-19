@@ -1,0 +1,63 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:          # fork PRs run with a read-only token and no secrets
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x -S warning scripts/*.sh tests/*.sh tests/*/*.sh
+      - name: hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint
+
+  # No bootstrap here. The compiler comes from the published release archive of VERSION,
+  # whose SHA-256 is pinned in RELEASES.sha256 and checked before use.
+  test:
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and verify the release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(<VERSION)
+          a="rattle-$v-linux-x86_64.tar.gz"
+          mkdir -p dist
+          gh release download "v$v" --repo "${{ github.repository }}" --dir dist --pattern "$a"
+          grep " $a\$" RELEASES.sha256 > "dist/$a.sha256"
+          (cd dist && sha256sum -c "$a.sha256")
+      - name: Build image
+        run: scripts/build-image.sh rattle:ci
+      - name: Smoke, hello-world, positive and negative proof tests
+        run: scripts/verify.sh rattle:ci
+
+  security:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan repository (secrets, misconfiguration, dependencies)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: '1'
