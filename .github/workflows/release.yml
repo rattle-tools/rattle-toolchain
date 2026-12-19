@@ -1,10 +1,20 @@
 name: release
-# Trigger: push of a tag vX.Y.Z whose archive a maintainer attached to a PRERELEASE of the same
-# name (see docs/development.md). The workflow promotes it to a normal release only after validation. Publishing requires the protected `release` environment, which holds
-# DOCKERHUB_USERNAME and DOCKERHUB_TOKEN. Pull requests can never reach this workflow.
+# Trigger: push of a tag vX.Y.Z whose archive a maintainer attached to a PRERELEASE of the same name
+# (see docs/releasing.md), or a manual run. A manual run defaults to dry_run: it builds, tests and scans every variant
+# and pushes nothing. Publishing needs the protected `release` environment (DOCKERHUB_USERNAME, DOCKERHUB_TOKEN).
+# Versioned tags are never overwritten; floating tags (slim, full, dev, latest) only move forward.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version whose release (prerelease) already holds the archive, e.g. 0.2.0
+        required: true
+      dry_run:
+        description: Build, test and scan only; push nothing
+        type: boolean
+        default: true
 permissions:
   contents: read
 
@@ -13,112 +23,171 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.v.outputs.version }}
-      image_exists: ${{ steps.v.outputs.image_exists }}
+      dry_run: ${{ steps.v.outputs.dry_run }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY: ${{ inputs.dry_run }}
         run: |
-          version=${GITHUB_REF_NAME#v}
-          [ "$version" = "$(<VERSION)" ] || { echo "tag $GITHUB_REF_NAME != VERSION $(<VERSION)"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then version=${GITHUB_REF_NAME#v}; dry=false; else version=$INPUT_VERSION; dry=$INPUT_DRY; fi
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad version '$version'"; exit 1; }
+          [ "$version" = "$(<VERSION)" ] || { echo "version $version != VERSION $(<VERSION)"; exit 1; }
+          { echo "version=$version"; echo "dry_run=$dry"; } >> "$GITHUB_OUTPUT"
           a="rattle-$version-linux-x86_64.tar.gz"
           mkdir -p dist
           for _ in 1 2 3 4 5; do   # the asset upload can lag behind the tag push
-            gh release download "$GITHUB_REF_NAME" --dir dist --clobber --pattern "$a" --pattern "$a.sha256" && break
+            gh release download "v$version" --dir dist --clobber --pattern "$a" --pattern "$a.sha256" && break
             sleep 20
           done
           (cd dist && sha256sum -c "$a.sha256")
           want=$(awk -v f="$a" '$2==f{print $1}' RELEASES.sha256)
           have=$(cut -d' ' -f1 "dist/$a.sha256")
           if [ -z "$want" ] || [ "$want" != "$have" ]; then echo "archive checksum not recorded in RELEASES.sha256"; exit 1; fi
-          if scripts/publish.sh exists "ghcr.io/rattle-tools/rattle:$version"; then
-            echo "::warning::image tag $version already exists and will not be overwritten"
-            echo "image_exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "image_exists=false" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/upload-artifact@v7
+          # Versioned tags must not exist yet (checked again per variant just before pushing).
+          if [ "$dry" != true ]; then for variant in slim full dev; do scripts/publish.sh check-new "$version" "$variant"; done; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: archive
           path: dist/
 
-  test:
+  image:
     needs: validate
     runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { name: archive, path: dist }
-      - run: scripts/build-image.sh rattle:release && scripts/verify.sh rattle:release
-
-  publish-image:
-    needs: [validate, test]
-    if: needs.validate.outputs.image_exists == 'false'
-    runs-on: ubuntu-24.04
-    environment: release
+    timeout-minutes: 120
+    environment: ${{ needs.validate.outputs.dry_run == 'true' && 'release-dry-run' || 'release' }}
     permissions:
       contents: read
       packages: write
       id-token: write
       attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [slim, dev, full]
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      DRY_RUN: ${{ needs.validate.outputs.dry_run }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: archive, path: dist }
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h / | tail -1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build and test before anything is pushed
+        run: |
+          scripts/build-image.sh "${{ matrix.variant }}" rattle:release
+          [ "${{ matrix.variant }}" != slim ] || test "$(docker save rattle:release | wc -c)" -lt $((100 * 1024 * 1024))
+          tests/integration/cli-tests.sh rattle:release "${{ matrix.variant }}"
+      - name: Vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: rattle:release
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+      - name: Log in to GHCR
+        if: env.DRY_RUN != 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: docker/login-action@v4
+      - name: Log in to Docker Hub
+        if: env.DRY_RUN != 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - id: meta
+      - name: Versioned tags must not exist
+        if: env.DRY_RUN != 'true'
+        run: scripts/publish.sh check-new "$VERSION" "${{ matrix.variant }}"
+      - name: Read the build arguments
+        id: args
         run: |
-          . upstream.lock
+          . ./upstream.lock
           {
-            echo "sha=$(cut -d' ' -f1 dist/rattle-${{ needs.validate.outputs.version }}-linux-x86_64.tar.gz.sha256)"
+            echo "archive_sha=$(cut -d' ' -f1 "dist/rattle-$VERSION-linux-x86_64.tar.gz.sha256")"
             echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "commit=$UPSTREAM_COMMIT"
-            echo "bazel=$BAZEL_VERSION"
-            echo "bazel_sha=$BAZEL_SHA256"
+            echo "commit=$UPSTREAM_COMMIT"; echo "repo=$UPSTREAM_REPO"; echo "compiler=$COMPILER_SHA256"
+            echo "bazel=$BAZEL_VERSION"; echo "bazel_sha=$BAZEL_SHA256"
           } >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v7
+      - name: Push (immutable versioned tags, SBOM and max provenance attached)
+        if: env.DRY_RUN != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
+          target: ${{ matrix.variant }}
           platforms: linux/amd64
           push: true
           sbom: true
           provenance: mode=max
           tags: |
-            ghcr.io/rattle-tools/rattle:${{ needs.validate.outputs.version }}
-            docker.io/istra23/rattle:${{ needs.validate.outputs.version }}
-            ghcr.io/rattle-tools/rattle:latest
-            docker.io/istra23/rattle:latest
+            ghcr.io/rattle-tools/rattle:${{ env.VERSION }}-${{ matrix.variant }}
+            docker.io/istra23/rattle:${{ env.VERSION }}-${{ matrix.variant }}
+            ${{ matrix.variant == 'dev' && format('ghcr.io/rattle-tools/rattle:{0}', env.VERSION) || '' }}
+            ${{ matrix.variant == 'dev' && format('docker.io/istra23/rattle:{0}', env.VERSION) || '' }}
           build-args: |
-            VERSION=${{ needs.validate.outputs.version }}
-            ARCHIVE_SHA256=${{ steps.meta.outputs.sha }}
-            UPSTREAM_COMMIT=${{ steps.meta.outputs.commit }}
-            BAZEL_VERSION=${{ steps.meta.outputs.bazel }}
-            BAZEL_SHA256=${{ steps.meta.outputs.bazel_sha }}
+            VERSION=${{ env.VERSION }}
+            ARCHIVE_SHA256=${{ steps.args.outputs.archive_sha }}
+            COMPILER_SHA256=${{ steps.args.outputs.compiler }}
+            UPSTREAM_COMMIT=${{ steps.args.outputs.commit }}
+            UPSTREAM_REPO=${{ steps.args.outputs.repo }}
+            BAZEL_VERSION=${{ steps.args.outputs.bazel }}
+            BAZEL_SHA256=${{ steps.args.outputs.bazel_sha }}
             VCS_REF=${{ github.sha }}
-            BUILD_DATE=${{ steps.meta.outputs.date }}
-      - name: Registries serve the same digest
-        run: scripts/publish.sh verify "${{ needs.validate.outputs.version }}"
+            BUILD_DATE=${{ steps.args.outputs.date }}
+      - name: Floating tags (only forward)
+        if: env.DRY_RUN != 'true'
+        run: scripts/publish.sh floating "$VERSION" "${{ matrix.variant }}"
+      - name: Export SBOM and provenance
+        if: env.DRY_RUN != 'true'
+        run: |
+          ref="ghcr.io/rattle-tools/rattle:$VERSION-${{ matrix.variant }}"
+          mkdir -p evidence
+          docker buildx imagetools inspect "$ref" --format '{{ json .SBOM.SPDX }}' > "evidence/sbom-${{ matrix.variant }}.spdx.json"
+          docker buildx imagetools inspect "$ref" --format '{{ json .Provenance }}' > "evidence/provenance-${{ matrix.variant }}.json"
+          test -s "evidence/sbom-${{ matrix.variant }}.spdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: env.DRY_RUN != 'true'
+        with:
+          name: evidence-${{ matrix.variant }}
+          path: evidence/
 
-  publish-release:
-    needs: [validate, test, publish-image]
-    if: always() && needs.validate.result == 'success' && needs.test.result == 'success' && (needs.publish-image.result == 'success' || needs.publish-image.result == 'skipped')
+  finish:
+    needs: [validate, image]
+    if: needs.validate.outputs.dry_run != 'true'
     runs-on: ubuntu-24.04
+    environment: release
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Promote the prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --notes-file <(awk "/^## ${GITHUB_REF_NAME#v}/{f=1;next} /^## /{f=0} f" CHANGELOG.md)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Every tag has the same digest in both registries
+        run: scripts/publish.sh verify "$VERSION" slim full dev
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: evidence-*
+          path: evidence
+          merge-multiple: true
+      - name: Attach SBOMs and provenance, then promote the release
+        run: |
+          (cd evidence && sha256sum ./* > SHA256SUMS-evidence)
+          gh release upload "v$VERSION" evidence/* --clobber
+          gh release edit "v$VERSION" --prerelease=false --latest --notes-file <(awk "/^## $VERSION/{f=1;next} /^## /{f=0} f" CHANGELOG.md)

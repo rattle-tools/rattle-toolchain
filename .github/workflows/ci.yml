@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:          # fork PRs run with a read-only token and no secrets
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -13,25 +14,39 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - name: shellcheck
-        run: shellcheck -x -S warning scripts/*.sh tests/*.sh tests/*/*.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: shellcheck (bash scripts, POSIX sh CLI)
+        run: |
+          docker run --rm -v "$PWD":/mnt -w /mnt koalaman/shellcheck:v0.10.0 -x -S warning scripts/*.sh tests/*.sh tests/*/*.sh bench/*.sh .devcontainer/*.sh
+          docker run --rm -v "$PWD":/mnt -w /mnt/docker/cli koalaman/shellcheck:v0.10.0 -s sh -x -S warning rattle-cli.sh rattle-run rattle-build rattle-check
       - name: hadolint
-        uses: hadolint/hadolint-action@v3.5.0
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
           dockerfile: Dockerfile
       - name: actionlint
-        run: |
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
-          ./actionlint
+        run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.7
 
-  # No bootstrap here. The compiler comes from the published release archive of VERSION,
-  # whose SHA-256 is pinned in RELEASES.sha256 and checked before use.
-  test:
-    needs: lint
+  publish-guards:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Test the tag guards against a local registry
+        run: tests/publish-test.sh
+
+  # No bootstrap here. The compiler comes from the published release archive of VERSION, whose SHA-256 is pinned
+  # in RELEASES.sha256 and checked before use. (A release PR needs the prerelease to exist first; see docs/releasing.md.)
+  images:
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [slim, dev, full]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Free disk space (the full image is several GB)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h / | tail -1
       - name: Fetch and verify the release archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,20 +57,31 @@ jobs:
           gh release download "v$v" --repo "${{ github.repository }}" --dir dist --pattern "$a"
           grep " $a\$" RELEASES.sha256 > "dist/$a.sha256"
           (cd dist && sha256sum -c "$a.sha256")
-      - name: Build image
-        run: scripts/build-image.sh rattle:ci
-      - name: Smoke, hello-world, positive and negative proof tests
-        run: scripts/verify.sh rattle:ci
+      - name: Build ${{ matrix.variant }}
+        run: scripts/build-image.sh ${{ matrix.variant }} rattle:ci
+      - name: Size gate (slim must stay under 100 MB compressed)
+        if: matrix.variant == 'slim'
+        run: |
+          bytes=$(docker save rattle:ci | wc -c)
+          echo "slim: $((bytes / 1048576)) MB"
+          test "$bytes" -lt $((100 * 1024 * 1024))
+      - name: Integration tests
+        run: tests/integration/cli-tests.sh rattle:ci ${{ matrix.variant }}
+      - name: Vulnerability scan (fixable HIGH and CRITICAL fail the job)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: rattle:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
 
   security:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      security-events: write
     steps:
-      - uses: actions/checkout@v7
-      - name: Scan repository (secrets, misconfiguration, dependencies)
-        uses: aquasecurity/trivy-action@v0.36.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Scan the repository (secrets, misconfiguration, dependencies)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scanners: vuln,secret,misconfig
