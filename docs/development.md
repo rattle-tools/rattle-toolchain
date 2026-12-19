@@ -25,3 +25,7 @@ Environment `release` (with required reviewers): `DOCKERHUB_USERNAME` (`istra23`
 `DOCKERHUB_TOKEN` (a Docker Hub access token with read/write on `istra23/rattle`). GHCR uses
 `GITHUB_TOKEN` with `packages: write` only in the publish job. Make the GHCR package public in
 the package settings.
+
+## Known gaps
+- The image runs as root (Trivy DS-0002, ignored in `.trivyignore`). Moving to a non-root user
+  needs testing of bind-mounted projects and the Bazel cache location first.

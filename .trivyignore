@@ -1,0 +1,4 @@
+# Accepted risk, reviewed 2026-12-19: the Rattle image runs as root.
+# Same as the published 0.1.0 images; bind-mounted projects and Bazel's cache assume it.
+# Revisit when a non-root layout has been tested (tracked in docs/development.md).
+DS-0002
