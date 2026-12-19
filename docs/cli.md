@@ -47,8 +47,8 @@ image is an error (exit 2) that points to the full image. The commands never fal
 status is **the program's own**, which can also be 1 or 2; use `rattle-build` followed by running the file if you need to tell them apart.
 
 ## Files, ownership, permissions
-- Nothing is written next to your sources except what you ask for with `-o` (or `rattle-build`'s default `./NAME`). Proved builds copy your
-  crate into a temporary workspace, so there are no `bazel-*` links in your folder.
+- Nothing is written next to your sources except what you ask for with `-o` (or `rattle-build`'s default `./NAME`). Proved builds of a single file or a crate folder copy it into a temporary workspace, so
+  there are no `bazel-*` links in your folder. A Bazel project (a folder with `MODULE.bazel`) is built in place, so Bazel leaves its usual `bazel-*` links there.
 - The images run as a non-root user (slim: `rattle` uid 1000; full: `ubuntu` uid 1000). If the mounted folder belongs to another user, use
   `docker run --user "$(id -u):$(id -g)" ...`; otherwise the command stops with a message that says so.
 - If you start the container as root (`--user 0`), produced files are handed to the owner of the output directory.
