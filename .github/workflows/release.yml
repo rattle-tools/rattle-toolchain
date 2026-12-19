@@ -25,14 +25,14 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           a="rattle-$version-linux-x86_64.tar.gz"
           mkdir -p dist
-          for i in 1 2 3 4 5; do   # the asset upload can lag behind the tag push
+          for _ in 1 2 3 4 5; do   # the asset upload can lag behind the tag push
             gh release download "$GITHUB_REF_NAME" --dir dist --clobber --pattern "$a" --pattern "$a.sha256" && break
             sleep 20
           done
           (cd dist && sha256sum -c "$a.sha256")
           want=$(awk -v f="$a" '$2==f{print $1}' RELEASES.sha256)
           have=$(cut -d' ' -f1 "dist/$a.sha256")
-          [ -n "$want" ] && [ "$want" = "$have" ] || { echo "archive checksum not recorded in RELEASES.sha256"; exit 1; }
+          if [ -z "$want" ] || [ "$want" != "$have" ]; then echo "archive checksum not recorded in RELEASES.sha256"; exit 1; fi
           if scripts/publish.sh exists "ghcr.io/rattle-tools/rattle:$version"; then
             echo "::warning::image tag $version already exists and will not be overwritten"
             echo "image_exists=true" >> "$GITHUB_OUTPUT"
@@ -80,11 +80,13 @@ jobs:
       - id: meta
         run: |
           . upstream.lock
-          echo "sha=$(cut -d' ' -f1 dist/rattle-${{ needs.validate.outputs.version }}-linux-x86_64.tar.gz.sha256)" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-          echo "commit=$UPSTREAM_COMMIT" >> "$GITHUB_OUTPUT"
-          echo "bazel=$BAZEL_VERSION" >> "$GITHUB_OUTPUT"
-          echo "bazel_sha=$BAZEL_SHA256" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha=$(cut -d' ' -f1 dist/rattle-${{ needs.validate.outputs.version }}-linux-x86_64.tar.gz.sha256)"
+            echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "commit=$UPSTREAM_COMMIT"
+            echo "bazel=$BAZEL_VERSION"
+            echo "bazel_sha=$BAZEL_SHA256"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
