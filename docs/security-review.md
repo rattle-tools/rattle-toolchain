@@ -4,8 +4,10 @@ Scope: this repository, `setup-rattle`, the published images and the release flo
 the code and workflows, plus the checks listed in validation.md. This is not an audit.
 
 ## Artifact integrity
-- Upstream source is pinned by commit (`upstream.lock`). The local source tree used for the 0.1.0
-  archive had no git metadata, so its identity with that commit was not verified byte for byte.
+- Upstream source is pinned by commit (`upstream.lock`). The local `upstream/` tree used for the 0.1.0
+  archive had no git metadata, but it was later compared with the clean git checkout the bootstrap ran
+  from (HEAD `3237c1496bb7566637d2bacf51c67d8c984d4e56`, no modified tracked files): `diff -rq` found only a
+  generated `MODULE.bazel.lock` that Bazel wrote under `tests/outside`.
 - The archive is reproducible given the same inputs and carries `SHA256SUMS`. Its checksum is recorded
   in `RELEASES.sha256` (this repo) and `checksums.txt` (setup-rattle); the Dockerfile and CI verify it.
 - The compiler binary is a local bootstrap artifact; its checksum is pinned. Comments in
