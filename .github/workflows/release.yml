@@ -15,7 +15,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       image_exists: ${{ steps.v.outputs.image_exists }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,7 +48,7 @@ jobs:
     needs: validate
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with: { name: archive, path: dist }
       - run: scripts/build-image.sh rattle:release && scripts/verify.sh rattle:release
@@ -64,7 +64,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with: { name: archive, path: dist }
       - uses: docker/setup-buildx-action@v3
@@ -115,7 +115,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Promote the prerelease
         env:
           GH_TOKEN: ${{ github.token }}
