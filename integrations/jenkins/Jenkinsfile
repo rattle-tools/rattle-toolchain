@@ -1,0 +1,104 @@
+// Declarative pipeline for Rattle projects using the public Docker image.
+// Copy to the root of your project as `Jenkinsfile`.
+//
+// Requires: the Docker Pipeline plugin and an agent that can run Docker on linux/amd64 with AVX2.
+// Status: see docs/ci-cd.md for what has and has not been run.
+//
+// Security: upstream warns that Rattle is not audited and that Bazel/AnTT caches must not be shared
+// with untrusted jobs. This file therefore uses no shared cache by default; enable DISK_CACHE only
+// for trusted branches.
+
+pipeline {
+  agent {
+    docker {
+      // On a job's first build the declared parameters are not yet defined, hence the fallback.
+      image "${params.RATTLE_IMAGE ?: 'docker.io/istra23/rattle:0.1.0'}"
+      // The image runs as root and keeps the toolchain at /opt/rattle(/rattle).
+      args '-u root'
+      reuseNode true
+    }
+  }
+
+  parameters {
+    string(name: 'RATTLE_IMAGE', defaultValue: 'docker.io/istra23/rattle:0.1.0',
+           description: 'Public Rattle toolchain image')
+    string(name: 'RATTLE_TARGETS', defaultValue: '//...', description: 'Bazel targets to build and verify')
+    booleanParam(name: 'DISK_CACHE', defaultValue: false,
+                 description: 'Use a Bazel disk cache in the workspace (trusted branches only)')
+    booleanParam(name: 'PACKAGE', defaultValue: false, description: 'Archive built executables')
+  }
+
+  options {
+    timeout(time: 2, unit: 'HOURS')
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  environment {
+    // Parameters are exported to the shell only from the second build on; set explicit defaults.
+    RATTLE_TARGETS = "${params.RATTLE_TARGETS ?: '//...'}"
+    DISK_CACHE     = "${params.DISK_CACHE ?: false}"
+  }
+
+  stages {
+    stage('Configure toolchain') {
+      steps {
+        sh '''
+          set -eu
+          # 0.1.0 images keep the module at /opt/rattle/rattle; archive-based images ship /etc/bazel.bazelrc.
+          if [ ! -f /etc/bazel.bazelrc ]; then
+            echo "common --override_module=rattle=/opt/rattle/rattle" >> "$HOME/.bazelrc"
+          fi
+          bazel --version
+        '''
+      }
+    }
+
+    // A Rattle build succeeds only if every proof obligation is discharged, so this stage is also
+    // the verification gate. The pipeline never passes --unproved.
+    stage('Build and verify proofs') {
+      steps {
+        sh '''
+          set -eu
+          flags="--keep_going"
+          if [ "${DISK_CACHE}" = "true" ]; then flags="$flags --disk_cache=$WORKSPACE/.bazel-disk-cache"; fi
+          bazel build $flags ${RATTLE_TARGETS}
+        '''
+      }
+    }
+
+    stage('Test') {
+      steps {
+        sh '''
+          set -eu
+          flags="--keep_going --test_output=errors"
+          if [ "${DISK_CACHE}" = "true" ]; then flags="$flags --disk_cache=$WORKSPACE/.bazel-disk-cache"; fi
+          # "No test targets" is exit code 4 in Bazel; treat it as success.
+          bazel test $flags ${RATTLE_TARGETS} || [ $? -eq 4 ]
+        '''
+      }
+    }
+
+    stage('Package') {
+      when { expression { return params.PACKAGE } }
+      steps {
+        sh '''
+          set -eu
+          mkdir -p dist
+          find bazel-bin -maxdepth 2 -type f -perm -u+x ! -name '*.so' -exec cp -t dist/ {} +
+        '''
+        archiveArtifacts artifacts: 'dist/*', allowEmptyArchive: true, fingerprint: true
+      }
+    }
+  }
+
+  post {
+    always {
+      sh 'bazel shutdown || true'
+      // The image runs as root, so hand the files back to the agent user before cleaning.
+      sh 'chmod -R a+rwX "$WORKSPACE" || true'
+      cleanWs(deleteDirs: true, notFailBuild: true)
+    }
+  }
+}

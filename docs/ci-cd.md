@@ -23,3 +23,12 @@ Jobs: `rattle:compile`, `rattle:verify`, `rattle:test`, optional `rattle:package
 Validation: `tests/ci/gitlab-local.sh` extracts the template's commands and runs them in the public
 0.1.0 image against `examples/formal-verification` (`//verified`). This is a local emulation; no
 GitLab pipeline has been run. Do not share caches between trusted and untrusted pipelines.
+
+## Jenkins
+`integrations/jenkins/Jenkinsfile` is a declarative pipeline: configure toolchain, build and verify
+proofs (a Rattle build succeeds only if every proof is discharged; `--unproved` is never used),
+test, optional package. Parameters: `RATTLE_IMAGE`, `RATTLE_TARGETS`, `DISK_CACHE`, `PACKAGE`.
+It needs the Docker Pipeline plugin and an agent with Docker on linux/amd64 with AVX2.
+Validation: `tests/ci/jenkins/run.sh` lints the file with Jenkins' Declarative linter and runs it
+on a throwaway Jenkins controller in Docker against the public 0.1.0 image. It has not run on a
+production Jenkins installation.
