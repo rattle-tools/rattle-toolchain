@@ -153,7 +153,10 @@ label_path() { # //pkg:name -> pkg/name ; //:name -> name
 make_workspace() { # prints the workspace directory
   ws=$WORKTMP/ws; mkdir -p "$ws/src"
   if [ -n "$CRATE_DIR" ]; then
-    for d in src specs proofs lemmas; do [ -d "$CRATE_DIR/$d" ] && cp -R "$CRATE_DIR/$d" "$ws/$d"; done
+    # Copy the folders' contents ("/."), not the folders: src/ already exists here, and `cp -R src ws/src` would nest it as ws/src/src.
+    for d in src specs proofs lemmas; do
+      if [ -d "$CRATE_DIR/$d" ]; then mkdir -p "$ws/$d" && cp -R "$CRATE_DIR/$d/." "$ws/$d/"; fi
+    done
   else
     case $KIND in lib) cp "$ROOT" "$ws/src/lib.$EXT" ;; *) cp "$ROOT" "$ws/src/main.$EXT" ;; esac
   fi
