@@ -30,3 +30,8 @@ about other environments.
 - Any platform except Linux x86-64 with AVX2.
 - Reproduction of the compiler binary from source on another host by us. Third parties report matching hashes in anthropics/rattle#13; we did not check their builds.
 - Proofs of Rattle programs beyond the two tiny crates used here.
+
+## Source and bootstrap provenance
+- The compiler was bootstrapped on 2026-12-19 from a clean clone at `3237c1496bb7566637d2bacf51c67d8c984d4e56` with the unchanged `./bootstrap.sh` (log: stages 4 and 5 equal; SHA-256 `f33002fb...47e0`). Host: AMD Ryzen 7 9800X3D (16 threads), Ubuntu 24.04.1 on WSL2, 24 GB RAM limit, 32 GB swap; 1 h 50 min.
+- The `upstream/` tree used to build the archive is identical to that clone (`diff -rq`, apart from a generated `MODULE.bazel.lock`).
+- Not verified by us: the same-hash reports from other people in anthropics/rattle#13.
