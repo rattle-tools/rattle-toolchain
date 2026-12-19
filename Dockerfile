@@ -155,6 +155,8 @@ LABEL org.opencontainers.image.title="rattle (full)" \
       org.opencontainers.image.base.name="docker.io/library/ubuntu:24.04" \
       io.github.rattle-tools.variant="full" \
       io.github.rattle-tools.upstream-commit="${UPSTREAM_COMMIT}"
+# Security fixes newer than the pinned base digest are applied (a deliberate trade against bit-for-bit reproducibility).
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 COPY --from=bazel /usr/local/bin/bazel /usr/local/bin/bazel
 COPY --from=archive /opt/rattle /opt/rattle
 COPY --from=cli /opt/rattle/lib /opt/rattle/lib
@@ -190,7 +192,8 @@ LABEL org.opencontainers.image.title="rattle (dev)" \
       org.opencontainers.image.base.name="docker.io/library/ubuntu:24.04" \
       io.github.rattle-tools.variant="dev" \
       io.github.rattle-tools.upstream-commit="${UPSTREAM_COMMIT}"
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates build-essential curl git python3 unzip zip \
+# Security fixes newer than the pinned base digest are applied (a deliberate trade against bit-for-bit reproducibility).
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ca-certificates build-essential curl git python3 unzip zip \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=bazel /usr/local/bin/bazel /usr/local/bin/bazel
 # Same layout as the 0.1.0 image: /opt/rattle is the upstream tree, the compiler is /opt/rattle/rattle/build/rattle.
