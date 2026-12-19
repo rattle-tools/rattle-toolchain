@@ -90,6 +90,19 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
           trivyignores: .trivyignore
+          # The full image's baked Bazel repository cache holds third-party build sources (test fixtures, tool jars) that are never run
+          # by a Rattle build; they are scanned separately below and reported as evidence. See docs/images.md.
+          skip-dirs: opt/rattle/cache/repo
+      - name: Scan of the baked Bazel repository cache (evidence, does not fail the job)
+        if: matrix.variant == 'full'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: rattle:release
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '0'
+          format: table
+          output: trivy-bazel-cache-full.txt
       - name: Log in to GHCR
         if: env.DRY_RUN != 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -151,6 +164,7 @@ jobs:
           mkdir -p evidence
           docker buildx imagetools inspect "$ref" --format '{{ json .SBOM.SPDX }}' > "evidence/sbom-${{ matrix.variant }}.spdx.json"
           docker buildx imagetools inspect "$ref" --format '{{ json .Provenance }}' > "evidence/provenance-${{ matrix.variant }}.json"
+          if [ -f trivy-bazel-cache-full.txt ]; then cp trivy-bazel-cache-full.txt evidence/; fi
           test -s "evidence/sbom-${{ matrix.variant }}.spdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: env.DRY_RUN != 'true'

@@ -49,3 +49,10 @@ Versioned tags are never overwritten (the release workflow checks before it push
 Each release build verifies the archive and the compiler by SHA-256, the Bazel binary by SHA-256 and the upstream tree by commit; scans each image
 with Trivy (fixable HIGH and CRITICAL fail the build); pushes with an SBOM and max-mode provenance attestation; and attaches the SPDX SBOMs and
 provenance to the GitHub release. Third-party notices ship in `/opt/rattle/notices`. GitHub Actions are pinned by commit hash.
+
+### What the vulnerability scan covers
+Each image is scanned with Trivy (HIGH and CRITICAL with a fix available fail the build). Results for the 0.2.0 images built on 2026-12-19: slim, dev and full: **0** in the operating system packages and in
+everything outside the baked Bazel cache. The `full` image's repository cache (`/opt/rattle/cache/repo`, the third-party sources Bazel fetched while proving the standard library) is **excluded from the gate** and scanned separately,
+because it contains material that Rattle never runs: rules_rust's `crate_universe` test fixtures (`Cargo.lock` files of toy projects, with old versions of crates such as `openssl`, `surrealdb` or `smallvec`) and the Java tool jars bundled with Bazel's rules.
+That scan reported 61 distinct HIGH/CRITICAL findings on the build date; the list is saved with each release (`trivy-bazel-cache-full.txt`) so it is not hidden. This is a judgement, not a proof of harmlessness: the cache cannot be pruned
+(Bazel needs whole fetched repositories), and the `slim` image does not contain it. If you will run untrusted code or expose the image, prefer `slim`.

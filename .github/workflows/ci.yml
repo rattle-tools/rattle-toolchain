@@ -75,6 +75,8 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
           trivyignores: .trivyignore
+          # third-party build sources in the full image's baked Bazel cache; see docs/images.md
+          skip-dirs: opt/rattle/cache/repo
 
   security:
     runs-on: ubuntu-24.04
