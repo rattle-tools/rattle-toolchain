@@ -13,6 +13,14 @@ repositories on local branches, a report) and published by this repository's `re
 4. **Then** open and merge the toolchain PR (its CI downloads the release archive, so the release has to exist first), then the PRs in the other repositories.
 5. `rattle-release-kit/bin/verify-published X.Y.Z`.
 
+## Publishing from a maintainer machine instead
+The `full` image needs about 17 GB of memory and 30 GB of disk to build (it proves the standard library once), which is more than a standard GitHub-hosted runner offers, so a maintainer machine can publish the images:
+```sh
+docker login ghcr.io && docker login            # once
+scripts/publish-local.sh slim full dev          # guards, buildx --push with SBOM and provenance, floating tags, digest check
+```
+It checks the same things as the workflow (clean tree, archive hash recorded in `RELEASES.sha256`, versioned tags not yet present). Then create the prerelease with the archive; when images already exist the workflow's own check stops at "versioned tags must not exist", which is the intended outcome.
+
 ## Rules the workflow enforces
 - Versioned tags are immutable. A failed or partial release is repaired with a new patch version, never by overwriting.
 - Floating tags (`slim`, `full`, `dev`, `latest`) only move forward; `scripts/publish.sh floating` refuses an older version. This is tested against a real local registry (`tests/publish-test.sh`).
