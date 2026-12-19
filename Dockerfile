@@ -7,7 +7,7 @@
 #
 # The archive must be in the build context at dist/rattle-${VERSION}-linux-x86_64.tar.gz.
 
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
