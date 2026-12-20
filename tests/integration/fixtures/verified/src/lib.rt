@@ -1,0 +1,10 @@
+//! `add` states, as a precondition, that its sum fits in a u8. Every caller must prove it,
+//! and the compiler uses it to discharge the overflow obligation of `x + y`.
+
+#[total]
+pub fn add(x: u8, y: u8) -> u8
+    requires { x + y < 256 }
+    ensures { result ≡ x + y }
+{
+    x + y
+}

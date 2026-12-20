@@ -44,7 +44,10 @@ cp NOTICE "$dest/NOTICE.rattle-toolchain"
 install -m 0755 "$compiler" "$dest/rattle/build/rattle"
 ln -s ../rattle/build/rattle "$dest/bin/rattle"
 
-mkdir -p "$dest/share"
+mkdir -p "$dest/share" "$dest/lib"
+cp docker/cli/rattle-cli.sh "$dest/lib/"
+cp docker/cli/rattle-run docker/cli/rattle-build docker/cli/rattle-check "$dest/bin/"
+chmod 0755 "$dest/bin/"rattle-* "$dest/lib/rattle-cli.sh"
 cp integrations/bazel/bazelrc.template "$dest/share/rattle.bazelrc.template"
 cp integrations/bazel/INSTALL.md "$dest/INSTALL.md"
 cat > "$dest/TOOLCHAIN.json" <<JSON

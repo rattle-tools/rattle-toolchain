@@ -1,0 +1,7 @@
+#!/bin/sh
+# rattle-run: see rattle-run --help. Implementation: lib/rattle-cli.sh
+# shellcheck disable=SC2034  # read by the sourced implementation
+RATTLE_TOOL=run
+RATTLE_HOME=${RATTLE_HOME:-/opt/rattle}
+. "$RATTLE_HOME/lib/rattle-cli.sh" || exit 2
+main "$@"

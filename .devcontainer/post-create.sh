@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Points `bazel_dep(name = "rattle")` at the toolchain inside the image, for 0.1.0 and later layouts.
+# 0.2.0 images configure Bazel themselves (/etc/bazel.bazelrc); this keeps 0.1.0 images working too.
 set -euo pipefail
 if [ ! -f /etc/bazel.bazelrc ]; then
   line="common --override_module=rattle=/opt/rattle/rattle"
